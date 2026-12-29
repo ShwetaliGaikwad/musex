@@ -1,0 +1,62 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MUSEX — Autonomous Personal AI Agent</title>
+<style>
+:root{--bg:#20140E;--surface:#2E1D14;--surface2:#3C271A;--text:#FAF6EF;--muted:#D0B294;--amber:#F59E0B;--orange:#C2410C;--terra:#E07A5F;--green:#7FB069}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,sans-serif}
+header{padding:20px 28px;border-bottom:1px solid var(--surface2);display:flex;justify-content:space-between;align-items:center}
+h1{margin:0;font-size:28px;letter-spacing:2px}h1 span{color:var(--amber)} .tag{color:var(--muted);font-size:13px}
+#mode{font-size:12px;border:1px solid var(--amber);color:var(--amber);border-radius:99px;padding:4px 12px}
+main{display:grid;grid-template-columns:1fr 340px;gap:16px;padding:16px 28px;max-width:1300px;margin:auto}
+@media(max-width:860px){main{grid-template-columns:1fr}}
+.card{background:var(--surface);border:1px solid var(--surface2);border-radius:16px;padding:16px}
+#chat{height:52vh;overflow:auto;display:flex;flex-direction:column;gap:10px}
+.msg{padding:10px 14px;border-radius:14px;max-width:85%;white-space:pre-wrap;line-height:1.45}
+.me{align-self:flex-end;background:var(--orange)} .bot{align-self:flex-start;background:var(--surface2)}
+form{display:flex;gap:8px;margin-top:12px}input,textarea{flex:1;background:var(--bg);border:1px solid var(--surface2);color:var(--text);border-radius:10px;padding:12px}
+button{background:var(--amber);border:0;border-radius:10px;padding:12px 18px;font-weight:700;cursor:pointer}
+button.ghost{background:transparent;border:1px solid var(--terra);color:var(--terra)}
+h3{margin:4px 0 10px;color:var(--amber);font-size:14px;letter-spacing:1px}
+.trace{font-size:12px;color:var(--muted);white-space:pre-wrap;word-break:break-word;max-height:30vh;overflow:auto}
+#approval{display:none;border:1px solid var(--amber);border-radius:12px;padding:12px;margin-top:12px}
+.chip{display:inline-block;background:var(--surface2);border-radius:99px;padding:3px 10px;margin:2px;font-size:12px;cursor:pointer}
+</style></head><body>
+<header><div><h1>MUSE<span>X</span></h1><div class="tag">Autonomous Personal AI Agent · in development · by Shwetali Gaikwad</div></div><div id="mode">…</div></header>
+<main>
+<section class="card"><div id="chat"><div class="msg bot">Hi, I'm MUSEX. I plan, use secure tools, search your documents and remember context. Write actions always ask your approval first. Try a chip below.</div></div>
+<div id="approval"><b>Approval needed</b><div id="approvalText" class="trace"></div>
+<button onclick="decide('approve')">Approve</button> <button class="ghost" onclick="decide('deny')">Deny</button></div>
+<div style="margin-top:10px">
+<span class="chip" onclick="ask('calculate 12*(3+4)')">calculate 12*(3+4)</span>
+<span class="chip" onclick="ask('what time is it?')">what time is it?</span>
+<span class="chip" onclick="ask('remember my name is Shwetali')">remember my name…</span>
+<span class="chip" onclick="ask('note: prepare CyberMeru demo')">note: … (needs approval)</span>
+<span class="chip" onclick="ask('search my documents for agent')">search my documents…</span></div>
+<form onsubmit="event.preventDefault();ask(document.getElementById('in').value)"><input id="in" placeholder="Ask MUSEX…" autocomplete="off"><button>Send</button></form></section>
+<aside>
+<div class="card"><h3>PLAN / TOOL TRACE</h3><div id="trace" class="trace">No run yet.</div></div>
+<div class="card" style="margin-top:16px"><h3>LONG-TERM MEMORY</h3><div id="memory" class="trace">{}</div></div>
+<div class="card" style="margin-top:16px"><h3>ADD DOCUMENT (RAG)</h3>
+<input id="docName" placeholder="name.txt" style="width:100%;margin-bottom:8px">
+<textarea id="docText" rows="4" placeholder="Paste document text…" style="width:100%"></textarea>
+<button style="margin-top:8px" onclick="addDoc()">Ingest document</button><div id="docs" class="trace"></div></div>
+</aside></main>
+<script>
+const thread="web-"+Math.random().toString(36).slice(2,8);
+const chat=document.getElementById('chat');
+function add(t,who){const d=document.createElement('div');d.className='msg '+who;d.textContent=t;chat.appendChild(d);chat.scrollTop=chat.scrollHeight}
+function show(r){document.getElementById('trace').textContent=JSON.stringify(r.trace||[],null,1);
+ document.getElementById('memory').textContent=JSON.stringify(r.memory||{},null,1);
+ if(r.mode)document.getElementById('mode').textContent=r.mode;
+ const a=document.getElementById('approval');
+ if(r.pending_approval){a.style.display='block';document.getElementById('approvalText').textContent=JSON.stringify(r.pending_approval,null,1)}else a.style.display='none'}
+async function ask(m){if(!m.trim())return;document.getElementById('in').value='';add(m,'me');
+ const r=await (await fetch('/chat',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({message:m,thread_id:thread})})).json();
+ add(r.reply,'bot');show(r)}
+async function decide(d){const r=await (await fetch('/chat/approve',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({thread_id:thread,decision:d})})).json();
+ add(r.reply,'bot');show(r)}
+async function addDoc(){const name=document.getElementById('docName').value||'doc.txt',text=document.getElementById('docText').value;
+ const r=await (await fetch('/documents',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name,text})})).json();
+ document.getElementById('docs').textContent=JSON.stringify(r);add('Document ingested: '+name+' ('+r.chunks+' chunks)','bot')}
+fetch('/health').then(r=>r.json()).then(r=>document.getElementById('mode').textContent=r.mode);
+fetch('/memory').then(r=>r.json()).then(r=>document.getElementById('memory').textContent=JSON.stringify(r,null,1));
+</script></body></html>
